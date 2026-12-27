@@ -1,19 +1,18 @@
 /**
  * ai/goal-interpreter.ts — Natural-language goal → structured fields.
  *
- * Tries a real LLM (Anthropic Messages API) when ANTHROPIC_API_KEY is
- * configured; otherwise uses a deterministic keyword fallback. Output is
- * Zod-validated. The user must confirm extracted values before saving
- * (Plan §7). AI never calculates financial projections (Plan §2.3 rule 1).
+ * Tries a real LLM (Google Gemini via GOOGLE_API_KEY/GEMINI_API_KEY, or
+ * Anthropic via ANTHROPIC_API_KEY) when configured; otherwise uses a
+ * deterministic keyword fallback. Output is Zod-validated. The user must
+ * confirm extracted values before saving (Plan §7). AI never calculates
+ * financial projections (Plan §2.3 rule 1).
  */
 import {
   InterpretGoalOutputSchema,
   type InterpretGoalOutput,
 } from './schemas';
 import { GOAL_INTERPRETER_SYSTEM_PROMPT } from './prompts';
-
-const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
-const ANTHROPIC_MODEL = 'claude-3-5-sonnet-20241022';
+import { complete } from './llm-client';
 
 /** Deterministic fallback: keyword-based extraction, never invents values. */
 function deterministicInterpret(text: string): InterpretGoalOutput {
@@ -58,39 +57,11 @@ function deterministicInterpret(text: string): InterpretGoalOutput {
 }
 
 async function llmInterpret(text: string): Promise<InterpretGoalOutput | null> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return null;
+  const textContent = await complete(GOAL_INTERPRETER_SYSTEM_PROMPT, text);
+  if (!textContent) return null;
 
-  try {
-    const res = await fetch(ANTHROPIC_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: ANTHROPIC_MODEL,
-        max_tokens: 500,
-        system: GOAL_INTERPRETER_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: text }],
-      }),
-    });
-
-    if (!res.ok) return null;
-
-    const data = await res.json();
-    const textContent =
-      data.content
-        ?.filter((block: { type: string }) => block.type === 'text')
-        ?.map((block: { type: string; text?: string }) => block.text)
-        .join('') ?? '';
-
-    const parsed = JSON.parse(textContent);
-    return InterpretGoalOutputSchema.parse(parsed);
-  } catch {
-    return null;
-  }
+  const parsed = JSON.parse(textContent);
+  return InterpretGoalOutputSchema.parse(parsed);
 }
 
 export async function interpretGoal(
