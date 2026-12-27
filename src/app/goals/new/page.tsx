@@ -29,14 +29,87 @@ const INITIAL_FORM: GoalCreateInput = {
   riskCapacity: 'MODERATE',
 }
 
+type InterpretedFields = {
+  title?: string
+  description?: string
+  currentPrice?: number
+  horizonMonths?: number
+  currentSavings?: number
+  monthlyContributionCapacity?: number
+  annualInflationRate?: number
+  riskCapacity?: GoalCreateInput['riskCapacity']
+  confidence?: 'low' | 'medium' | 'high'
+}
+
 export default function NewGoalPage() {
   const router = useRouter()
   const [form, setForm] = useState<GoalCreateInput>(INITIAL_FORM)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // AI interpretation state
+  const [aiText, setAiText] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
+  const [aiResult, setAiResult] = useState<InterpretedFields | null>(null)
+  const [aiConfirmed, setAiConfirmed] = useState(false)
+
   const setField = (key: keyof GoalCreateInput, value: string | number) => {
     setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  async function handleInterpretAI(e: React.FormEvent) {
+    e.preventDefault()
+    setAiError(null)
+    setAiResult(null)
+    setAiConfirmed(false)
+    setAiLoading(true)
+    try {
+      const res = await fetch('/api/ai/interpret-goal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: aiText }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error?.message || 'AI interpretation failed.')
+      }
+      const data = await res.json()
+      setAiResult(data.data)
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : 'AI interpretation failed.')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  function applyAIResult() {
+    if (!aiResult) return
+    const next: Partial<GoalCreateInput> = {}
+    if (aiResult.title) next.title = aiResult.title
+    if (aiResult.description) next.description = aiResult.description
+    if (aiResult.currentPrice != null) next.currentPrice = aiResult.currentPrice
+    if (aiResult.horizonMonths != null)
+      next.horizonMonths = aiResult.horizonMonths
+    if (aiResult.currentSavings != null)
+      next.currentSavings = aiResult.currentSavings
+    if (
+      aiResult.monthlyContributionCapacity != null
+    )
+      next.monthlyContributionCapacity = aiResult.monthlyContributionCapacity
+    if (aiResult.annualInflationRate != null)
+      next.annualInflationRate = aiResult.annualInflationRate
+    if (aiResult.riskCapacity) next.riskCapacity = aiResult.riskCapacity
+    setForm((prev) => ({ ...prev, ...next }))
+    setAiConfirmed(true)
+    setAiResult(null)
+  }
+
+  function resetAI() {
+    setAiText('')
+    setAiResult(null)
+    setAiConfirmed(false)
+    setAiError(null)
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -72,6 +145,146 @@ export default function NewGoalPage() {
             {error}
           </div>
         )}
+
+        {/* AI Goal Interpretation (optional) — Plan §8 flow step */}
+        <section className="mb-6 p-4 rounded-lg border border-slate-200 bg-slate-50">
+          <h2 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2">
+            <span>🤖</span> AI Goal Interpretation (optional)
+          </h2>
+          <p className="text-xs text-slate-600 mb-3">
+            Paste your goal in plain words (e.g. &ldquo;I want to buy a bike
+            worth 1.2 lakh in two years&rdquo;). The AI extracts structured
+            fields for you to confirm before saving. AI only suggests — it never
+            calculates projections or sets allocations.
+          </p>
+          <form onSubmit={handleInterpretAI} className="space-y-3">
+            <textarea
+              className="w-full border border-slate-300 rounded-md px-3 py-2 focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
+              value={aiText}
+              onChange={(e) => setAiText(e.target.value)}
+              placeholder="e.g. I want to buy a bike worth 1.2 lakh in two years."
+              rows={3}
+            />
+            <button
+              type="submit"
+              disabled={aiLoading || !aiText.trim()}
+              className="btn-primary disabled:opacity-50 disabled:pointer-events-none"
+            >
+              {aiLoading ? 'Interpreting…' : 'Interpret with AI'}
+            </button>
+            {aiError && (
+              <p className="text-xs text-red-600">{aiError}</p>
+            )}
+          </form>
+
+          {aiResult && !aiConfirmed && (
+            <div className="mt-4 p-3 rounded-md border border-slate-200 bg-white">
+              <p className="text-xs text-slate-500 mb-2">
+                AI confidence: <span className="font-medium">{aiResult.confidence}</span>. Confirm the values to pre-fill the form:
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                {aiResult.title && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Title
+                    </label>
+                    <input
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50"
+                      defaultValue={aiResult.title}
+                      readOnly
+                    />
+                  </div>
+                )}
+                {aiResult.currentPrice != null && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Current price (₹)
+                    </label>
+                    <input
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50"
+                      defaultValue={String(aiResult.currentPrice)}
+                      readOnly
+                    />
+                  </div>
+                )}
+                {aiResult.horizonMonths != null && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Horizon (months)
+                    </label>
+                    <input
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50"
+                      defaultValue={String(aiResult.horizonMonths)}
+                      readOnly
+                    />
+                  </div>
+                )}
+                {aiResult.currentSavings != null && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Current savings (₹)
+                    </label>
+                    <input
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50"
+                      defaultValue={String(aiResult.currentSavings)}
+                      readOnly
+                    />
+                  </div>
+                )}
+                {aiResult.monthlyContributionCapacity != null && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Monthly contribution (₹)
+                    </label>
+                    <input
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50"
+                      defaultValue={String(aiResult.monthlyContributionCapacity)}
+                      readOnly
+                    />
+                  </div>
+                )}
+                {aiResult.annualInflationRate != null && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Annual inflation (%)
+                    </label>
+                    <input
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50"
+                      defaultValue={String(aiResult.annualInflationRate)}
+                      readOnly
+                    />
+                  </div>
+                )}
+                {aiResult.riskCapacity && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Risk capacity
+                    </label>
+                    <input
+                      className="w-full border border-slate-300 rounded px-2 py-1 bg-slate-50"
+                      defaultValue={aiResult.riskCapacity}
+                      readOnly
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  onClick={applyAIResult}
+                  className="btn-primary text-sm px-3 py-1.5"
+                >
+                  Confirm &amp; pre-fill form
+                </button>
+                <button
+                  onClick={resetAI}
+                  className="text-sm text-slate-600 hover:underline px-3 py-1.5"
+                >
+                  Ignore
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
