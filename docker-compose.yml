@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: goalpilot-db
+    environment:
+      POSTGRES_DB: goalpilot
+      POSTGRES_USER: goalpilot
+      POSTGRES_PASSWORD: goalpilot
+    ports:
+      - "54322:5432"
+    volumes:
+      - goalpilot_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U goalpilot -d goalpilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  goalpilot_data:

@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GoalPilot
 
-## Getting Started
+AI-powered, goal-based financial planning and simulation MVP for first-time
+earners (see `docs/Plan.md` for the full engineering specification).
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Next.js App Router, TypeScript, Tailwind CSS
+- PostgreSQL + Prisma ORM (Prisma 7 client workflow)
+- Zod validation, Recharts charts, Vitest
+- Financial engine in `src/lib/allocation-engine/` (pure TypeScript, deterministic)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Local development
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Copy `.env.example` to `.env` (values preset for the local Docker database).
+2. Start PostgreSQL:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```bash
+   docker compose up -d
+   ```
 
-## Learn More
+3. Generate the Prisma client and apply migrations:
 
-To learn more about Next.js, take a look at the following resources:
+   ```bash
+   npm run db:generate
+   npm run db:migrate
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+4. Run the app:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   ```bash
+   npm run dev
+   ```
 
-## Deploy on Vercel
+   Open http://localhost:3000 and sign in with the demo account.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Demo user
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`POST /api/auth/demo-login` creates/signs in `demo@goalpilot.local` and sets an
+HttpOnly session cookie. No real credentials or money are involved — this is a
+planning simulation, not an investment platform.
+
+## Scripts
+
+- `npm run dev` — dev server
+- `npm run build` — production build (includes TypeScript check)
+- `npm run test` — Vitest (financial engine tests live under `src/lib/allocation-engine`)
+- `npm run db:generate` / `npm run db:migrate` / `npm run db:studio` — Prisma
+
+## Phases
+
+Implemented per `docs/Plan.md`: Phase 0 (inspection) and Phase 1 (foundation)
+are complete. See git history for per-phase commits.
